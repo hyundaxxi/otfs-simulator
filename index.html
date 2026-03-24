@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTFS TF→DD Uplink Simulator</title>
+  <style>
+    :root{
+      --bg:#08101d;
+      --panel:#101a2d;
+      --panel2:#14213a;
+      --text:#eaf1ff;
+      --muted:#99accd;
+      --line:#24324c;
+      --accent:#67e8f9;
+      --good:#4ade80;
+      --warn:#fb7185;
+      --shadow:0 18px 48px rgba(0,0,0,.35);
+      --radius:18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,"Segoe UI","Noto Sans KR",Arial,sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(96,165,250,.14), transparent 26%),
+        radial-gradient(circle at top right, rgba(103,232,249,.12), transparent 20%),
+        linear-gradient(180deg,#07101c 0%,#091320 100%);
+    }
+    .app{
+      width:min(1640px, calc(100vw - 28px));
+      margin:18px auto 36px;
+    }
+    .hero,.panel{
+      background:linear-gradient(180deg, rgba(16,26,45,.96), rgba(16,26,45,.86));
+      border:1px solid rgba(255,255,255,.06);
+      box-shadow:var(--shadow);
+      border-radius:22px;
+    }
+    .hero{
+      padding:18px 20px 20px;
+    }
+    .hero h1{
+      margin:0 0 8px;
+      font-size:clamp(22px,2vw,32px);
+      line-height:1.1;
+      letter-spacing:-.02em;
+    }
+    .hero p{
+      margin:0;
+      color:var(--muted);
+      font-size:14px;
+      line-height:1.6;
+      max-width:1200px;
+    }
+    .controls{
+      margin-top:16px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:12px;
+      align-items:center;
+    }
+    .group{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      padding:10px 12px;
+      background:rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:14px;
+    }
+    label{
+      font-size:13px;
+      color:var(--muted);
+      font-weight:700;
+      white-space:nowrap;
+    }
+    select,button{
+      border:none;
+      outline:none;
+      border-radius:12px;
+      font-size:14px;
+      font-weight:700;
+    }
+    select{
+      background:#0b1425;
+      color:var(--text);
+      padding:10px 12px;
+      border:1px solid rgba(255,255,255,.08);
+      min-width:150px;
+    }
+    button{
+      padding:10px 15px;
+      cursor:pointer;
+      transition:.12s ease;
+    }
+    button:hover{ transform:translateY(-1px); }
+    .btn-primary{
+      color:#fff;
+      background:linear-gradient(135deg,#0ea5e9,#22c55e);
+    }
+    .btn-reset{
+      color:#fff;
+      background:linear-gradient(135deg,#ef4444,#f97316);
+    }
+    .stats{
+      margin-top:16px;
+      display:grid;
+      grid-template-columns:repeat(5,minmax(0,1fr));
+      gap:12px;
+    }
+    .stat{
+      background:rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.05);
+      border-radius:14px;
+      padding:12px 14px;
+    }
+    .stat .k{
+      font-size:12px;
+      color:var(--muted);
+      margin-bottom:6px;
+    }
+    .stat .v{
+      font-size:16px;
+      font-weight:800;
+      letter-spacing:-.02em;
+    }
+    .layout{
+      margin-top:18px;
+      display:grid;
+      grid-template-columns: 1.08fr .92fr;
+      gap:18px;
+    }
+    .left,.right{
+      display:grid;
+      gap:18px;
+    }
+    .panel-head{
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:12px;
+      padding:14px 16px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      background:rgba(255,255,255,.025);
+    }
+    .panel-head h2{
+      margin:0;
+      font-size:16px;
+      letter-spacing:-.01em;
+    }
+    .sub{
+      color:var(--muted);
+      font-size:12px;
+    }
+    .panel-body{
+      padding:14px 16px 16px;
+    }
+    .canvas-wrap{
+      background:#030814;
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:16px;
+      padding:10px;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      overflow:auto;
+    }
+    canvas{
+      display:block;
+      image-rendering:pixelated;
+      image-rendering:crisp-edges;
+      border-radius:12px;
+      background:#000;
+    }
+    #tfCanvas,#ddHeatmapCanvas{
+      width:512px;
+      height:512px;
+      max-width:100%;
+    }
+    #constCanvas{
+      width:260px;
+      height:260px;
+      max-width:100%;
+    }
+    .meta-grid{
+      margin-top:12px;
+      display:grid;
+      grid-template-columns:repeat(2,minmax(0,1fr));
+      gap:10px;
+    }
+    .meta-box{
+      background:rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.05);
+      border-radius:14px;
+      padding:10px 12px;
+      color:var(--muted);
+      font-size:13px;
+      line-height:1.55;
+      min-height:72px;
+    }
+    .formula,.note{
+      margin-top:12px;
+      background:#0a1324;
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:14px;
+      padding:12px 14px;
+      color:#cad8f8;
+      font-size:12px;
+      line-height:1.7;
+      font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
+      white-space:pre-wrap;
+      word-break:break-word;
+      overflow:auto;
+    }
+    .note{
+      font-family:inherit;
+      color:var(--muted);
+    }
+    #threeContainer{
+      width:100%;
+      min-height:460px;
+      height:540px;
+      background:#020712;
+      border:1px solid rgba(255,255,255,.06);
+      border-radius:16px;
+      overflow:hidden;
+      position:relative;
+    }
+    .legend{
+      margin-top:12px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      color:var(--muted);
+      font-size:12px;
+    }
+    .swatch{
+      display:inline-block;
+      width:14px;
+      height:14px;
+      border-radius:4px;
+      margin-right:6px;
+      border:1px solid rgba(255,255,255,.15);
+      vertical-align:middle;
+    }
+    .user-legend{
+      margin-top:12px;
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+    }
+    .pill{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      border-radius:999px;
+      padding:7px 10px;
+      font-size:12px;
+      color:var(--muted);
+      background:rgba(255,255,255,.03);
+      border:1px solid rgba(255,255,255,.05);
+    }
+    .dot{
+      width:10px;
+      height:10px;
+      border-radius:50%;
+      display:inline-block;
+    }
+    .schedule{
+      max-height:240px;
+      overflow:auto;
+      padding-right:4px;
+    }
+    .schedule-item{
+      padding:10px 12px;
+      border:1px solid rgba(255,255,255,.05);
+      background:rgba(255,255,255,.025);
+      border-radius:12px;
+      font-size:13px;
+      line-height:1.55;
+      color:var(--muted);
+      margin-bottom:8px;
+    }
+    .schedule-item b{ color:var(--text); }
+    .footer{
+      margin-top:16px;
+      color:var(--muted);
+      font-size:12px;
+      line-height:1.7;
+      padding:0 4px;
+    }
+    @media (max-width:1280px){
+      .layout{ grid-template-columns:1fr; }
+      .stats{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+    }
+    @media (max-width:720px){
+      .stats{ grid-template-columns:1fr; }
+      .meta-grid{ grid-template-columns:1fr; }
+      #tfCanvas,#ddHeatmapCanvas{
+        width:min(92vw,512px);
+        height:min(92vw,512px);
+      }
+    }
+  </style>
+
+  <script async src="https://ga.jspm.io/npm:es-module-shims@1.10.0/dist/es-module-shims.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div class="app">
+    <section class="hero">
+      <h1>OTFS TF→DD Cellular Uplink Visual Simulator</h1>
+      <p>
+        TF 도메인에서 셀룰러 uplink 자원 배치(수동 클릭 또는 LTE/NR 유사 프리셋)를 만든 뒤,
+        SFFT 결과의 <b>실수부(Real Part)</b>만 DD 도메인에서 2D/3D로 시각화합니다.
+        채널은 고려하지 않으며, 간섭은 <b>TF 배치가 DD에서 어떻게 spreading/overlap 되는지</b>를 보기 위한 구조적 간섭입니다.
+      </p>
+
+      <div class="controls">
+        <div class="group">
+          <label for="modulationSelect">QAM</label>
+          <select id="modulationSelect">
+            <option value="4">4-QAM</option>
+            <option value="16">16-QAM</option>
+            <option value="64">64-QAM</option>
+          </select>
+        </div>
+
+        <div class="group">
+          <label for="presetSelect">Uplink Preset</label>
+          <select id="presetSelect">
+            <option value="manual">Manual Click Mode</option>
+            <option value="lte_single">LTE UL - Single Grant</option>
+            <option value="lte_multi">LTE UL - Multi UE Grants</option>
+            <option value="nr_fullslot">5G NR UL - Full Slot PUSCH</option>
+            <option value="nr_minislot">5G NR UL - Mini-slot PUSCH</option>
+            <option value="nr_mixed">5G NR UL - Mixed Grants</option>
+          </select>
+        </div>
+
+        <div class="group">
+          <label for="ueCountSelect">UE Count</label>
+          <select id="ueCountSelect">
+            <option>1</option><option>2</option><option selected>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option><option>8</option>
+          </select>
+        </div>
+
+        <button id="applyPresetBtn" class="btn-primary" type="button">Preset Apply</button>
+        <button id="resetBtn" class="btn-reset" type="button">Reset</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat">
+          <div class="k">Grid</div>
+          <div class="v">64 × 64</div>
+        </div>
+        <div class="stat">
+          <div class="k">RB-like Frequency Model</div>
+          <div class="v">5 RB × 12 bins + 4 guard</div>
+        </div>
+        <div class="stat">
+          <div class="k">Active TF Symbols</div>
+          <div class="v" id="activeCount">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">Active UEs</div>
+          <div class="v" id="activeUEs">0</div>
+        </div>
+        <div class="stat">
+          <div class="k">DD Max |Real|</div>
+          <div class="v" id="maxAbsText">0.0000</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="left">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>TF Domain Grid</h2>
+              <div class="sub">x = time index m, y = frequency index n</div>
+            </div>
+            <div class="sub">클릭: 심볼 생성 / 재클릭: 삭제</div>
+          </div>
+          <div class="panel-body">
+            <div class="canvas-wrap">
+              <canvas id="tfCanvas" width="512" height="512"></canvas>
+            </div>
+
+            <div class="user-legend" id="userLegend"></div>
+
+            <div class="meta-grid">
+              <div class="meta-box" id="hoverInfo">Hover: (-,-)<br/>Value: NULL</div>
+              <div class="meta-box" id="clickInfo">Last Action: Ready</div>
+            </div>
+
+            <div class="note">
+              내부 모델:
+              • 주파수축 64 bins 중 60 bins만 사용하며 12 bins 단위로 5개 RB-like block으로 해석
+              • 좌우 2 bins씩은 guard 영역
+              • 강한 세로선 = RB 경계(12 bins), 강한 가로선 = slot-like 경계(14 symbols)
+              • LTE/NR preset은 “정확한 표준 스택”이 아니라 uplink 자원 정책의 성격을 시각화하기 위한 근사 모델
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>DD Domain Heatmap</h2>
+              <div class="sub">x = Doppler index l, y = Delay index k</div>
+            </div>
+            <div class="sub">Green = +, Black = 0, Red = −</div>
+          </div>
+          <div class="panel-body">
+            <div class="canvas-wrap">
+              <canvas id="ddHeatmapCanvas" width="512" height="512"></canvas>
+            </div>
+
+            <div class="legend">
+              <span><span class="swatch" style="background:#00ff00"></span>Positive Real</span>
+              <span><span class="swatch" style="background:#000000"></span>Zero</span>
+              <span><span class="swatch" style="background:#ff0000"></span>Negative Real</span>
+            </div>
+
+            <div class="formula">
+x[k,l] = 1/sqrt(MN) * Σ_{m=0}^{M-1} Σ_{n=0}^{N-1} Re{ X[n,m] exp(j2π(nk/N - ml/M)) }
+
+Re{ (a + jb)(cosφ + j sinφ) } = a cosφ - b sinφ
+φ = 2π(nk/N - ml/M)
+
+즉, DD에서는 |x|²가 아니라 Re{x[k,l]}만 시각화합니다.
+그래서 에너지 맵이 아니라 부호/위상성 파동 패턴이 보입니다.
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="right">
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Constellation</h2>
+              <div class="sub">방금 배치된 심볼의 Re/Im 위치</div>
+            </div>
+            <div class="sub">Selected QAM</div>
+          </div>
+          <div class="panel-body">
+            <div class="canvas-wrap">
+              <canvas id="constCanvas" width="260" height="260"></canvas>
+            </div>
+
+            <div class="meta-grid">
+              <div class="meta-box" id="constInfo">Current: None</div>
+              <div class="meta-box" id="presetInfo">Preset: Manual Click Mode</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>DD Domain 3D View</h2>
+              <div class="sub">X = Doppler, Y = Real Part, Z = Delay</div>
+            </div>
+            <div class="sub">OrbitControls</div>
+          </div>
+          <div class="panel-body">
+            <div id="threeContainer"></div>
+
+            <div class="meta-grid" style="margin-top:12px;">
+              <div class="meta-box" id="ddInfo">DD Summary:<br/>max = 0.0000 / min = 0.0000</div>
+              <div class="meta-box">
+                관찰 포인트:<br/>
+                • TF에서 연속 RB 배치도 DD에서는 전역 파형으로 퍼집니다.<br/>
+                • UE 수가 늘수록 DD에서 선형 중첩 구조가 더 복잡해집니다.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Preset Schedule Summary</h2>
+              <div class="sub">셀룰러 uplink 근사 배치 로그</div>
+            </div>
+            <div class="sub">채널 미고려</div>
+          </div>
+          <div class="panel-body">
+            <div class="schedule" id="scheduleLog"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="footer">
+      참고한 uplink 성격:
+      LTE uplink는 SC-FDMA와 contiguous PRB 성격을 가지며, PRB는 12 subcarriers × 0.5 ms이고 1 ms subframe에서는 pair로 취급됩니다.
+      NR은 normal CP 기준 14 symbols/slot이며 numerology에 따라 subframe당 slot 수가 달라지고, PUSCH는 full-slot뿐 아니라 짧은 symbol allocation도 가능합니다. :contentReference[oaicite:1]{index=1}
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const N = 64;
+    const M = 64;
+    const CANVAS_SIZE = 512;
+    const CELL = CANVAS_SIZE / 64;
+    const NORMALIZATION = 1 / Math.sqrt(M * N);
+
+    const RB_SIZE = 12;
+    const GUARD_LEFT = 2;
+    const GUARD_RIGHT = 2;
+    const USABLE_BINS = 60;
+    const USABLE_RB_COUNT = 5;
+    const SLOT_LIKE = 14;
+
+    const UE_COLORS = [
+      '#60a5fa','#f97316','#22c55e','#e879f9',
+      '#facc15','#38bdf8','#fb7185','#a3e635'
+    ];
+
+    const tfCanvas = document.getElementById('tfCanvas');
+    const tfCtx = tfCanvas.getContext('2d');
+
+    const ddHeatmapCanvas = document.getElementById('ddHeatmapCanvas');
+    const ddCtx = ddHeatmapCanvas.getContext('2d');
+
+    const constCanvas = document.getElementById('constCanvas');
+    const constCtx = constCanvas.getContext('2d');
+
+    const modulationSelect = document.getElementById('modulationSelect');
+    const presetSelect = document.getElementById('presetSelect');
+    const ueCountSelect = document.getElementById('ueCountSelect');
+    const applyPresetBtn = document.getElementById('applyPresetBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const activeCountEl = document.getElementById('activeCount');
+    const activeUEsEl = document.getElementById('activeUEs');
+    const maxAbsTextEl = document.getElementById('maxAbsText');
+
+    const hoverInfoEl = document.getElementById('hoverInfo');
+    const clickInfoEl = document.getElementById('clickInfo');
+    const constInfoEl = document.getElementById('constInfo');
+    const presetInfoEl = document.getElementById('presetInfo');
+    const ddInfoEl = document.getElementById('ddInfo');
+    const scheduleLogEl = document.getElementById('scheduleLog');
+    const userLegendEl = document.getElementById('userLegend');
+
+    const tfGrid = Array.from({ length: N }, () => Array.from({ length: M }, () => null));
+    const ddReal = Array.from({ length: N }, () => Array.from({ length: M }, () => 0));
+
+    let lastPlaced = null;
+    let lastHovered = null;
+    let scheduleItems = [];
+    let maxAbsDD = 0;
+    let currentPresetLabel = 'Manual Click Mode';
+
+    // Precompute trigonometric tables
+    const cosA = Array.from({ length: N }, () => new Float64Array(N));
+    const sinA = Array.from({ length: N }, () => new Float64Array(N));
+    const cosB = Array.from({ length: M }, () => new Float64Array(M));
+    const sinB = Array.from({ length: M }, () => new Float64Array(M));
+
+    for (let n = 0; n < N; n++) {
+      for (let k = 0; k < N; k++) {
+        const a = 2 * Math.PI * n * k / N;
+        cosA[n][k] = Math.cos(a);
+        sinA[n][k] = Math.sin(a);
+      }
+    }
+    for (let m = 0; m < M; m++) {
+      for (let l = 0; l < M; l++) {
+        const b = 2 * Math.PI * m * l / M;
+        cosB[m][l] = Math.cos(b);
+        sinB[m][l] = Math.sin(b);
+      }
+    }
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function choice(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function qamLevels(order) {
+      if (order === 4) {
+        const s = 1 / Math.sqrt(2);
+        return [-1*s, 1*s];
+      }
+      if (order === 16) {
+        const s = 1 / Math.sqrt(10);
+        return [-3*s, -1*s, 1*s, 3*s];
+      }
+      const s = 1 / Math.sqrt(42);
+      return [-7*s, -5*s, -3*s, -1*s, 1*s, 3*s, 5*s, 7*s];
+    }
+
+    function allConstellationPoints(order) {
+      const levels = qamLevels(order);
+      const pts = [];
+      for (const re of levels) {
+        for (const im of levels) pts.push({ re, im });
+      }
+      return pts;
+    }
+
+    function randomQamSymbol(order) {
+      const pts = allConstellationPoints(order);
+      return pts[Math.floor(Math.random() * pts.length)];
+    }
+
+    function symbolText(sym) {
+      if (!sym) return 'None';
+      return `${sym.order}-QAM | Re=${sym.re.toFixed(3)}, Im=${sym.im.toFixed(3)}`;
+    }
+
+    function phaseColor(re, im) {
+      const phase = Math.atan2(im, re);
+      const hue = ((phase + Math.PI) / (2 * Math.PI)) * 360;
+      return `hsl(${hue.toFixed(1)} 88% 55%)`;
+    }
+
+    function signedHeatColor(v, maxAbs) {
+      if (Math.abs(v) < 1e-12 || maxAbs < 1e-12) return 'rgb(0,0,0)';
+      const t = Math.min(1, Math.abs(v) / maxAbs);
+      const p = Math.round(t * 255);
+      return v >= 0 ? `rgb(0,${p},0)` : `rgb(${p},0,0)`;
+    }
+
+    function getActiveSymbols() {
+      const list = [];
+      for (let n = 0; n < N; n++) {
+        for (let m = 0; m < M; m++) {
+          if (tfGrid[n][m]) list.push({ n, m, ...tfGrid[n][m] });
+        }
+      }
+      return list;
+    }
+
+    function getActiveUEs() {
+      const set = new Set();
+      for (let n = 0; n < N; n++) {
+        for (let m = 0; m < M; m++) {
+          if (tfGrid[n][m] && tfGrid[n][m].ueId != null) set.add(tfGrid[n][m].ueId);
+        }
+      }
+      return [...set].sort((a,b)=>a-b);
+    }
+
+    function resetTFGridOnly() {
+      for (let n = 0; n < N; n++) {
+        for (let m = 0; m < M; m++) tfGrid[n][m] = null;
+      }
+    }
+
+    function clearDD() {
+      for (let k = 0; k < N; k++) ddReal[k].fill(0);
+    }
+
+    function recomputeDD() {
+      clearDD();
+      const active = getActiveSymbols();
+      for (const sym of active) {
+        applyContribution(sym.n, sym.m, sym);
+      }
+      computeDDStats();
+    }
+
+    function applyContribution(n, m, sym) {
+      const re = sym.re * NORMALIZATION;
+      const im = sym.im * NORMALIZATION;
+
+      for (let k = 0; k < N; k++) {
+        const ca = cosA[n][k];
+        const sa = sinA[n][k];
+        for (let l = 0; l < M; l++) {
+          const cb = cosB[m][l];
+          const sb = sinB[m][l];
+
+          const cosPhi = ca * cb + sa * sb;
+          const sinPhi = sa * cb - ca * sb;
+
+          ddReal[k][l] += re * cosPhi - im * sinPhi;
+        }
+      }
+    }
+
+    function computeDDStats() {
+      let minV = Infinity;
+      let maxV = -Infinity;
+      let maxAbs = 0;
+      for (let k = 0; k < N; k++) {
+        for (let l = 0; l < M; l++) {
+          const v = ddReal[k][l];
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+          if (Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+        }
+      }
+      maxAbsDD = maxAbs;
+      ddInfoEl.innerHTML = `DD Summary:<br/>max = ${maxV.toFixed(4)} / min = ${minV.toFixed(4)}`;
+      maxAbsTextEl.textContent = maxAbsDD.toFixed(4);
+    }
+
+    function drawUserLegend() {
+      const ues = getActiveUEs();
+      if (!ues.length) {
+        userLegendEl.innerHTML = '';
+        return;
+      }
+      userLegendEl.innerHTML = ues.map(ue =>
+        `<span class="pill"><span class="dot" style="background:${UE_COLORS[(ue-1)%UE_COLORS.length]}"></span>UE ${ue}</span>`
+      ).join('');
+    }
+
+    function drawTFGrid() {
+      tfCtx.clearRect(0,0,tfCanvas.width,tfCanvas.height);
+      tfCtx.fillStyle = '#000';
+      tfCtx.fillRect(0,0,tfCanvas.width,tfCanvas.height);
+
+      // Guard region shading
+      tfCtx.fillStyle = 'rgba(255,255,255,0.04)';
+      tfCtx.fillRect(0, 0, GUARD_LEFT*CELL, CANVAS_SIZE);
+      tfCtx.fillRect((N-GUARD_RIGHT)*CELL, 0, GUARD_RIGHT*CELL, CANVAS_SIZE);
+
+      for (let n = 0; n < N; n++) {
+        for (let m = 0; m < M; m++) {
+          const sym = tfGrid[n][m];
+          if (!sym) continue;
+          const x = m * CELL;
+          const y = n * CELL;
+
+          tfCtx.fillStyle = phaseColor(sym.re, sym.im);
+          tfCtx.fillRect(x, y, CELL, CELL);
+
+          if (sym.ueId != null) {
+            tfCtx.fillStyle = UE_COLORS[(sym.ueId-1) % UE_COLORS.length];
+            tfCtx.fillRect(x, y, CELL, Math.max(2, CELL*0.22));
+          }
+        }
+      }
+
+      // fine grid
+      tfCtx.strokeStyle = 'rgba(255,255,255,0.07)';
+      tfCtx.lineWidth = 1;
+      for (let i = 0; i <= 64; i++) {
+        const p = i * CELL;
+        tfCtx.beginPath(); tfCtx.moveTo(p,0); tfCtx.lineTo(p,CANVAS_SIZE); tfCtx.stroke();
+        tfCtx.beginPath(); tfCtx.moveTo(0,p); tfCtx.lineTo(CANVAS_SIZE,p); tfCtx.stroke();
+      }
+
+      // Slot-like strong lines every 14 time bins
+      tfCtx.strokeStyle = 'rgba(96,165,250,0.38)';
+      tfCtx.lineWidth = 1.4;
+      for (let m = 0; m <= M; m += SLOT_LIKE) {
+        const x = m * CELL;
+        tfCtx.beginPath();
+        tfCtx.moveTo(x,0);
+        tfCtx.lineTo(x,CANVAS_SIZE);
+        tfCtx.stroke();
+      }
+
+      // RB boundaries starting after guard
+      tfCtx.strokeStyle = 'rgba(34,197,94,0.38)';
+      tfCtx.lineWidth = 1.6;
+      for (let r = 0; r <= USABLE_RB_COUNT; r++) {
+        const nBoundary = GUARD_LEFT + r * RB_SIZE;
+        const y = nBoundary * CELL;
+        tfCtx.beginPath();
+        tfCtx.moveTo(0,y);
+        tfCtx.lineTo(CANVAS_SIZE,y);
+        tfCtx.stroke();
+      }
+
+      // Highlight last placed
+      if (lastPlaced) {
+        const x = lastPlaced.m * CELL;
+        const y = lastPlaced.n * CELL;
+        tfCtx.strokeStyle = '#fff';
+        tfCtx.lineWidth = 2;
+        tfCtx.strokeRect(x+1, y+1, CELL-2, CELL-2);
+      }
+
+      // Hover
+      if (lastHovered) {
+        const x = lastHovered.m * CELL;
+        const y = lastHovered.n * CELL;
+        tfCtx.strokeStyle = 'rgba(103,232,249,.95)';
+        tfCtx.lineWidth = 2;
+        tfCtx.strokeRect(x+1.5, y+1.5, CELL-3, CELL-3);
+      }
+    }
+
+    function drawConstellation() {
+      const w = constCanvas.width;
+      const h = constCanvas.height;
+      const cx = w/2, cy = h/2;
+      const margin = 28;
+      const maxCoord = 1.25;
+
+      constCtx.clearRect(0,0,w,h);
+      constCtx.fillStyle = '#030813';
+      constCtx.fillRect(0,0,w,h);
+
+      constCtx.strokeStyle = 'rgba(255,255,255,.08)';
+      for (let i=1;i<=4;i++){
+        const t = i/4;
+        const x = margin + (w-2*margin)*t;
+        const y = margin + (h-2*margin)*t;
+        constCtx.beginPath(); constCtx.moveTo(x,margin); constCtx.lineTo(x,h-margin); constCtx.stroke();
+        constCtx.beginPath(); constCtx.moveTo(margin,y); constCtx.lineTo(w-margin,y); constCtx.stroke();
+      }
+
+      constCtx.strokeStyle = 'rgba(255,255,255,.35)';
+      constCtx.lineWidth = 1.4;
+      constCtx.beginPath(); constCtx.moveTo(margin,cy); constCtx.lineTo(w-margin,cy); constCtx.stroke();
+      constCtx.beginPath(); constCtx.moveTo(cx,margin); constCtx.lineTo(cx,h-margin); constCtx.stroke();
+
+      function mapX(re){ return cx + (re/maxCoord) * ((w-2*margin)/2); }
+      function mapY(im){ return cy - (im/maxCoord) * ((h-2*margin)/2); }
+
+      const order = parseInt(modulationSelect.value,10);
+      const points = allConstellationPoints(order);
+
+      for (const p of points) {
+        constCtx.fillStyle = 'rgba(203,213,225,.72)';
+        constCtx.beginPath();
+        constCtx.arc(mapX(p.re), mapY(p.im), 4, 0, Math.PI*2);
+        constCtx.fill();
+      }
+
+      if (lastPlaced) {
+        const x = mapX(lastPlaced.re);
+        const y = mapY(lastPlaced.im);
+
+        constCtx.strokeStyle = 'rgba(103,232,249,.22)';
+        constCtx.lineWidth = 8;
+        constCtx.beginPath();
+        constCtx.arc(x,y,12,0,Math.PI*2);
+        constCtx.stroke();
+
+        constCtx.fillStyle = '#67e8f9';
+        constCtx.beginPath();
+        constCtx.arc(x,y,6.2,0,Math.PI*2);
+        constCtx.fill();
+      }
+
+      constCtx.fillStyle = 'rgba(255,255,255,.85)';
+      constCtx.font = '12px Inter, sans-serif';
+      constCtx.fillText('Re', w-24, cy-8);
+      constCtx.fillText('Im', cx+8, 16);
+
+      constInfoEl.innerHTML = lastPlaced
+        ? `Current:<br/>UE ${lastPlaced.ueId ?? '-'} / ${lastPlaced.order}-QAM / Re=${lastPlaced.re.toFixed(4)} / Im=${lastPlaced.im.toFixed(4)}`
+        : 'Current: None';
+
+      presetInfoEl.innerHTML = `Preset:<br/>${currentPresetLabel}`;
+    }
+
+    function drawDDHeatmap() {
+      ddCtx.clearRect(0,0,ddHeatmapCanvas.width,ddHeatmapCanvas.height);
+      ddCtx.fillStyle = '#000';
+      ddCtx.fillRect(0,0,ddHeatmapCanvas.width,ddHeatmapCanvas.height);
+
+      const maxAbs = maxAbsDD || 1e-9;
+      for (let k = 0; k < N; k++) {
+        for (let l = 0; l < M; l++) {
+          ddCtx.fillStyle = signedHeatColor(ddReal[k][l], maxAbs);
+          ddCtx.fillRect(l*CELL, k*CELL, CELL, CELL);
+        }
+      }
+
+      ddCtx.strokeStyle = 'rgba(255,255,255,.05)';
+      ddCtx.lineWidth = 1;
+      for (let i=0;i<=64;i+=8){
+        const p = i * CELL;
+        ddCtx.beginPath(); ddCtx.moveTo(p,0); ddCtx.lineTo(p,CANVAS_SIZE); ddCtx.stroke();
+        ddCtx.beginPath(); ddCtx.moveTo(0,p); ddCtx.lineTo(CANVAS_SIZE,p); ddCtx.stroke();
+      }
+    }
+
+    function renderSchedule() {
+      if (!scheduleItems.length) {
+        scheduleLogEl.innerHTML = `<div class="schedule-item"><b>Manual mode</b><br/>직접 TF grid를 클릭해서 심볼을 배치하세요.</div>`;
+        return;
+      }
+      scheduleLogEl.innerHTML = scheduleItems.map(item => `
+        <div class="schedule-item">
+          <b>UE ${item.ueId}</b> — ${item.label}<br/>
+          RB start = ${item.rbStart}, RB len = ${item.rbLen}<br/>
+          Freq bins = [${item.freq0}, ${item.freq1}]<br/>
+          Time bins = [${item.time0}, ${item.time1}]<br/>
+          QAM = ${item.order}-QAM
+        </div>
+      `).join('');
+    }
+
+    function refreshAll() {
+      const active = getActiveSymbols();
+      activeCountEl.textContent = String(active.length);
+      activeUEsEl.textContent = String(getActiveUEs().length);
+      drawUserLegend();
+      drawTFGrid();
+      drawConstellation();
+      drawDDHeatmap();
+      updateTerrainGeometry();
+      renderSchedule();
+    }
+
+    function clearAll() {
+      resetTFGridOnly();
+      clearDD();
+      lastPlaced = null;
+      lastHovered = null;
+      scheduleItems = [];
+      currentPresetLabel = 'Manual Click Mode';
+      hoverInfoEl.innerHTML = 'Hover: (-,-)<br/>Value: NULL';
+      clickInfoEl.innerHTML = 'Last Action: Reset';
+      computeDDStats();
+      refreshAll();
+    }
+
+    function setCellSymbol(n, m, ueId=null) {
+      const order = parseInt(modulationSelect.value,10);
+      const sym = randomQamSymbol(order);
+      tfGrid[n][m] = { ...sym, ueId, order };
+      lastPlaced = { n, m, ueId, order, ...sym };
+    }
+
+    function toggleManualCell(n, m) {
+      if (tfGrid[n][m]) {
+        const old = tfGrid[n][m];
+        tfGrid[n][m] = null;
+        if (lastPlaced && lastPlaced.n===n && lastPlaced.m===m) lastPlaced = null;
+        clickInfoEl.innerHTML = `Last Action: removed cell (${n}, ${m})`;
+      } else {
+        setCellSymbol(n, m, null);
+        clickInfoEl.innerHTML = `Last Action: added manual symbol at (${n}, ${m})`;
+      }
+      currentPresetLabel = presetSelect.options[presetSelect.selectedIndex].text;
+      recomputeDD();
+      refreshAll();
+    }
+
+    function getCellFromMouse(evt, canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (evt.clientX - rect.left) * (canvas.width / rect.width);
+      const y = (evt.clientY - rect.top) * (canvas.height / rect.height);
+      const m = Math.max(0, Math.min(M-1, Math.floor(x / CELL)));
+      const n = Math.max(0, Math.min(N-1, Math.floor(y / CELL)));
+      return { n, m };
+    }
+
+    tfCanvas.addEventListener('click', (evt) => {
+      const { n, m } = getCellFromMouse(evt, tfCanvas);
+      toggleManualCell(n, m);
+    });
+
+    tfCanvas.addEventListener('mousemove', (evt) => {
+      const { n, m } = getCellFromMouse(evt, tfCanvas);
+      lastHovered = { n, m };
+      const sym = tfGrid[n][m];
+      hoverInfoEl.innerHTML = sym
+        ? `Hover: (${n}, ${m})<br/>UE ${sym.ueId ?? '-'} / ${sym.order}-QAM / Re=${sym.re.toFixed(3)}, Im=${sym.im.toFixed(3)}`
+        : `Hover: (${n}, ${m})<br/>Value: NULL`;
+      drawTFGrid();
+    });
+
+    tfCanvas.addEventListener('mouseleave', () => {
+      lastHovered = null;
+      hoverInfoEl.innerHTML = 'Hover: (-,-)<br/>Value: NULL';
+      drawTFGrid();
+    });
+
+    modulationSelect.addEventListener('change', () => {
+      drawConstellation();
+    });
+
+    resetBtn.addEventListener('click', clearAll);
+
+    function canPlaceRect(freq0, freqLen, time0, timeLen) {
+      if (freq0 < GUARD_LEFT) return false;
+      if (freq0 + freqLen > N - GUARD_RIGHT) return false;
+      if (time0 < 0 || time0 + timeLen > M) return false;
+      for (let n = freq0; n < freq0 + freqLen; n++) {
+        for (let m = time0; m < time0 + timeLen; m++) {
+          if (tfGrid[n][m]) return false;
+        }
+      }
+      return true;
+    }
+
+    function fillRectGrant({ ueId, rbStart, rbLen, time0, timeLen, label }) {
+      const freq0 = GUARD_LEFT + rbStart * RB_SIZE;
+      const freqLen = rbLen * RB_SIZE;
+      if (!canPlaceRect(freq0, freqLen, time0, timeLen)) return false;
+
+      for (let n = freq0; n < freq0 + freqLen; n++) {
+        for (let m = time0; m < time0 + timeLen; m++) {
+          setCellSymbol(n, m, ueId);
+        }
+      }
+
+      const order = parseInt(modulationSelect.value,10);
+      scheduleItems.push({
+        ueId, label, rbStart, rbLen,
+        freq0, freq1: freq0 + freqLen - 1,
+        time0, time1: time0 + timeLen - 1,
+        order
+      });
+      return true;
+    }
+
+    function validStarts(step, len) {
+      const out = [];
+      for (let s = 0; s + len <= M; s += step) out.push(s);
+      return out;
+    }
+
+    function validMiniStarts(len) {
+      const starts = [];
+      for (let base = 0; base < M; base += SLOT_LIKE) {
+        const localMax = Math.min(base + SLOT_LIKE - len, M - len);
+        for (let s = base; s <= localMax; s++) starts.push(s);
+      }
+      return starts;
+    }
+
+    function applyPreset() {
+      clearAll();
+      const preset = presetSelect.value;
+      const ueCount = parseInt(ueCountSelect.value,10);
+      currentPresetLabel = presetSelect.options[presetSelect.selectedIndex].text;
+
+      if (preset === 'manual') {
+        clickInfoEl.innerHTML = 'Last Action: Manual click mode selected';
+        refreshAll();
+        return;
+      }
+
+      const tryLimit = 300;
+
+      if (preset === 'lte_single') {
+        for (let ueId = 1; ueId <= ueCount; ueId++) {
+          let ok = false;
+          for (let t=0; t<tryLimit && !ok; t++) {
+            const rbLen = choice([1,1,2]);
+            const rbStart = randInt(0, USABLE_RB_COUNT - rbLen);
+            const timeLen = choice([14,14,28]);
+            const t0 = choice(validStarts(14, timeLen));
+            ok = fillRectGrant({
+              ueId, rbStart, rbLen,
+              time0:t0, timeLen,
+              label:'LTE-like contiguous SC-FDMA grant'
+            });
+          }
+        }
+      }
+
+      if (preset === 'lte_multi') {
+        for (let ueId = 1; ueId <= ueCount; ueId++) {
+          const bursts = choice([1,2]);
+          for (let b=0; b<bursts; b++) {
+            let ok = false;
+            for (let t=0; t<tryLimit && !ok; t++) {
+              const rbLen = choice([1,1,2]);
+              const rbStart = randInt(0, USABLE_RB_COUNT - rbLen);
+              const timeLen = choice([14,14,14,28]);
+              const t0 = choice(validStarts(14, timeLen));
+              ok = fillRectGrant({
+                ueId, rbStart, rbLen,
+                time0:t0, timeLen,
+                label:'LTE-like multi-UE UL scheduler grant'
+              });
+            }
+          }
+        }
+      }
+
+      if (preset === 'nr_fullslot') {
+        for (let ueId = 1; ueId <= ueCount; ueId++) {
+          const grants = choice([1,1,2]);
+          for (let g=0; g<grants; g++) {
+            let ok = false;
+            for (let t=0; t<tryLimit && !ok; t++) {
+              const rbLen = choice([1,2,3]);
+              const rbStart = randInt(0, USABLE_RB_COUNT - rbLen);
+              const timeLen = 14;
+              const t0 = choice(validStarts(14, timeLen));
+              ok = fillRectGrant({
+                ueId, rbStart, rbLen,
+                time0:t0, timeLen,
+                label:'NR-like full-slot PUSCH grant'
+              });
+            }
+          }
+        }
+      }
+
+      if (preset === 'nr_minislot') {
+        for (let ueId = 1; ueId <= ueCount; ueId++) {
+          const grants = choice([1,2,2,3]);
+          for (let g=0; g<grants; g++) {
+            let ok = false;
+            for (let t=0; t<tryLimit && !ok; t++) {
+              const rbLen = choice([1,1,2]);
+              const rbStart = randInt(0, USABLE_RB_COUNT - rbLen);
+              const timeLen = choice([4,4,7]);
+              const t0 = choice(validMiniStarts(timeLen));
+              ok = fillRectGrant({
+                ueId, rbStart, rbLen,
+                time0:t0, timeLen,
+                label:'NR-like mini-slot / short PUSCH grant'
+              });
+            }
+          }
+        }
+      }
+
+      if (preset === 'nr_mixed') {
+        for (let ueId = 1; ueId <= ueCount; ueId++) {
+          const grants = choice([1,2,3]);
+          for (let g=0; g<grants; g++) {
+            let ok = false;
+            for (let t=0; t<tryLimit && !ok; t++) {
+              const useMini = Math.random() < 0.45;
+              const rbLen = useMini ? choice([1,2]) : choice([1,2,3]);
+              const rbStart = randInt(0, USABLE_RB_COUNT - rbLen);
+              const timeLen = useMini ? choice([4,7]) : 14;
+              const t0 = useMini ? choice(validMiniStarts(timeLen)) : choice(validStarts(14, timeLen));
+              ok = fillRectGrant({
+                ueId, rbStart, rbLen,
+                time0:t0, timeLen,
+                label: useMini ? 'NR mixed: mini-slot grant' : 'NR mixed: full-slot grant'
+              });
+            }
+          }
+        }
+      }
+
+      clickInfoEl.innerHTML = `Last Action: preset applied — ${currentPresetLabel}`;
+      recomputeDD();
+      refreshAll();
+    }
+
+    applyPresetBtn.addEventListener('click', applyPreset);
+
+    // ---------- Three.js ----------
+    let scene, camera, renderer, controls;
+    let terrainGeometry, terrainMaterial, terrainMesh, baseGrid;
+
+    function initThree() {
+      const container = document.getElementById('threeContainer');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x020712);
+
+      camera = new THREE.PerspectiveCamera(
+        50,
+        container.clientWidth / container.clientHeight,
+        0.1,
+        1000
+      );
+      camera.position.set(0, 50, 60);
+      camera.lookAt(0,0,0);
+
+      renderer = new THREE.WebGLRenderer({ antialias:true });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      container.appendChild(renderer.domElement);
+
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.target.set(0,0,0);
+      controls.update();
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+
+      const d1 = new THREE.DirectionalLight(0xffffff, 1.0);
+      d1.position.set(20,30,20);
+      scene.add(d1);
+
+      const d2 = new THREE.DirectionalLight(0x88ccff, 0.45);
+      d2.position.set(-18,16,-12);
+      scene.add(d2);
+
+      terrainGeometry = new THREE.PlaneGeometry(52, 52, M-1, N-1);
+      terrainGeometry.rotateX(-Math.PI/2);
+
+      const colorArray = new Float32Array(N * M * 3);
+      terrainGeometry.setAttribute('color', new THREE.BufferAttribute(colorArray, 3));
+
+      terrainMaterial = new THREE.MeshStandardMaterial({
+        vertexColors:true,
+        side:THREE.DoubleSide,
+        roughness:0.82,
+        metalness:0.04
+      });
+
+      terrainMesh = new THREE.Mesh(terrainGeometry, terrainMaterial);
+      scene.add(terrainMesh);
+
+      baseGrid = new THREE.GridHelper(60, 12, 0x3a4d70, 0x22304a);
+      baseGrid.position.y = -0.02;
+      scene.add(baseGrid);
+
+      const axes = new THREE.AxesHelper(20);
+      scene.add(axes);
+
+      updateTerrainGeometry();
+      animate();
+    }
+
+    function updateTerrainGeometry() {
+      if (!terrainGeometry) return;
+
+      const pos = terrainGeometry.attributes.position.array;
+      const col = terrainGeometry.attributes.color.array;
+      const maxAbs = maxAbsDD || 1e-9;
+      const yScale = maxAbs > 0 ? 10 / maxAbs : 0;
+
+      for (let k=0; k<N; k++) {
+        for (let l=0; l<M; l++) {
+          const idx = k * M + l;
+          const v = ddReal[k][l];
+
+          pos[idx*3 + 1] = v * yScale;
+
+          const t = Math.min(1, Math.abs(v) / maxAbs);
+          if (Math.abs(v) < 1e-12) {
+            col[idx*3+0] = 0.02;
+            col[idx*3+1] = 0.04;
+            col[idx*3+2] = 0.06;
+          } else if (v > 0) {
+            col[idx*3+0] = 0.05;
+            col[idx*3+1] = 0.25 + 0.75*t;
+            col[idx*3+2] = 0.12;
+          } else {
+            col[idx*3+0] = 0.25 + 0.75*t;
+            col[idx*3+1] = 0.05;
+            col[idx*3+2] = 0.08;
+          }
+        }
+      }
+
+      terrainGeometry.attributes.position.needsUpdate = true;
+      terrainGeometry.attributes.color.needsUpdate = true;
+      terrainGeometry.computeVertexNormals();
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      const container = document.getElementById('threeContainer');
+      if (!renderer || !camera) return;
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    // Init
+    computeDDStats();
+    drawTFGrid();
+    drawConstellation();
+    drawDDHeatmap();
+    renderSchedule();
+    initThree();
+    refreshAll();
+  </script>
+</body>
+</html>
